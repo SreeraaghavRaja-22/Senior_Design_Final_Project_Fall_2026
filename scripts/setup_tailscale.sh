@@ -2,11 +2,11 @@
 # Install Tailscale on a Raspberry Pi (tested target: Pi Zero 2 W, Raspberry Pi OS)
 # and join it to your tailnet.
 #
-# Run from your laptop (same Wi-Fi as the Pi):
-#   ssh -t tenz@tenz.local 'bash -s' < scripts/setup_tailscale.sh
-#
-# Or copy it to the Pi and run it there:
-#   bash setup_tailscale.sh
+# Run from your laptop (same Wi-Fi as the Pi). Copy it over first so sudo
+# gets a real terminal to prompt for the password on (piping the script via
+# stdin with `bash -s` leaves sudo with no TTY):
+#   scp scripts/setup_tailscale.sh tenz@tenz.local:~
+#   ssh -t tenz@tenz.local 'bash ~/setup_tailscale.sh'
 #
 # Optional env vars:
 #   TS_AUTHKEY=tskey-...   join without opening a login link (from the Tailscale admin console)
