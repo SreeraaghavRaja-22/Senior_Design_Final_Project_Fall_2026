@@ -39,4 +39,4 @@ echo "==> Done"
 tailscale ip -4
 tailscale status | head -5
 echo
-echo "From any device on your tailnet: ssh tenz@${TS_HOSTNAME}"
+echo "From any device on your tailnet: ssh ${USER}@${TS_HOSTNAME}"
