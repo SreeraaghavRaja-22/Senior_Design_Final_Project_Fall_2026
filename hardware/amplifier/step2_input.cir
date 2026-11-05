@@ -1,0 +1,34 @@
+* Magic Touch speaker amp - Step 2: mixer + volume + input coupling
+* PCM5102A (L, R line out) -> mix to mono -> 10k volume pot -> C1 -> Q1 base
+* Open in LTspice (File > Open, file type "Netlists") and press Run.
+* Plot V(a), V(w) and V(b). Each run of .step is one pot position.
+
+* --- PCM5102A full-scale output: 2.1 Vrms = 2.97 V peak, 1 kHz test tone ---
+VL L 0 SINE(0 2.97 1k)
+VR R 0 SINE(0 2.97 1k)
+
+* --- Mixer: sums left + right into one mono node A ---
+RmixL L A 47k
+RmixR R A 47k
+
+* --- Volume pot (10k log, "A10K"), modelled as two halves ---
+* vol = 1 is full volume, 0 is silent
+Rtop A W {10k*(1-vol)+1m}
+Rbot W 0 {10k*vol+1m}
+
+* --- Coupling cap: blocks Q1's ~1.0 V base bias from the DAC ---
+* Electrolytic: + side toward Q1 (node B)
+C1 W B 10u
+
+* --- Stand-in for step 3 (Q1 bias network and what Q1's base looks like) ---
+Vcc VCC 0 5
+R1 VCC B 10k
+R2 B 0 2.7k
+* Looking into Q1's base: about beta * R4 = 100 * 100 = 10k, to the emitter (~0.33 V)
+Rin_q1 B E 10k
+VE E 0 0.33
+
+.param vol=1
+.step param vol list 0.1 0.5 1
+.tran 0 20m 10m
+.end
