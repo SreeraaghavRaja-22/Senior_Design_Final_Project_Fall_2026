@@ -1,5 +1,5 @@
-Dataset: 8 takes -> 64 windows of 3 s (48 live, 16 spoof)
-People: elvin, sree | spoof takes: spoof_spoof_dark_s01, spoof_spoof_empty_s01
+Dataset: 10 takes -> 80 windows of 3 s (48 live, 32 spoof)
+People: elvin, sree | spoof takes: spoof_spoof_dark_s01, spoof_spoof_duct-tape_s01, spoof_spoof_duct-tape_s02, spoof_spoof_empty_s01
 
 Per-take feature averages:
   take                           log_ac_std    band_fraction         acf_peak    spectral_peak clipped_fraction   hr_bpm
@@ -10,28 +10,47 @@ Per-take feature averages:
   live_sree_s02                       1.774            0.744            0.380            0.295            0.000       69
   live_sree_s03                       2.020            0.850            0.339            0.404            0.000       57
   spoof_spoof_dark_s01                0.188            0.393            0.135            0.290            0.000       62
+  spoof_spoof_duct-tape_s01            1.108            0.530            0.118            0.392            0.000       96
+  spoof_spoof_duct-tape_s02            1.028            0.897            0.293            0.274            0.000      127
   spoof_spoof_empty_s01               0.256            0.565            0.181            0.404            0.000       74
 
 Held-out evaluation (each fold: unseen person + unseen spoof take):
   test  elvin + spoof_spoof_dark_s01   FAR  0.0%  FRR  0.0%
+  test  elvin + spoof_spoof_duct-tape_s01 FAR 25.0%  FRR  0.0%
+  test  elvin + spoof_spoof_duct-tape_s02 FAR 87.5%  FRR  0.0%
   test  elvin + spoof_spoof_empty_s01  FAR  0.0%  FRR  0.0%
   test   sree + spoof_spoof_dark_s01   FAR  0.0%  FRR  0.0%
+  test   sree + spoof_spoof_duct-tape_s01 FAR  0.0%  FRR  0.0%
+  test   sree + spoof_spoof_duct-tape_s02 FAR 75.0%  FRR  0.0%
   test   sree + spoof_spoof_empty_s01  FAR  0.0%  FRR  0.0%
-  overall (window level)          FAR  0.0%  FRR  0.0%
+  overall (window level)          FAR 23.4%  FRR  0.0%
+
+Check level (8 s checks = 6 windows, held out; not clipped, model, AND heart-rate spread < 20 bpm):
+  FAR  0.0% (0/24 spoof checks accepted)
+  FRR  0.0% (0/72 live checks rejected)
 
 Per-take decision (average live probability over its windows, held out):
-  live_elvin_s01           p(live) 0.99 -> live  (ok)
-  live_elvin_s02           p(live) 0.97 -> live  (ok)
-  live_elvin_s03           p(live) 0.93 -> live  (ok)
-  live_sree_s01            p(live) 0.98 -> live  (ok)
-  live_sree_s02            p(live) 0.85 -> live  (ok)
-  live_sree_s03            p(live) 0.91 -> live  (ok)
-  spoof_spoof_dark_s01     p(live) 0.03 -> spoof (ok)
-  spoof_spoof_empty_s01    p(live) 0.13 -> spoof (ok)
+  live_elvin_s01           p(live) 0.98 -> live  (ok)
+  live_elvin_s02           p(live) 0.95 -> live  (ok)
+  live_elvin_s03           p(live) 0.88 -> live  (ok)
+  live_sree_s01            p(live) 0.97 -> live  (ok)
+  live_sree_s02            p(live) 0.73 -> live  (ok)
+  live_sree_s03            p(live) 0.86 -> live  (ok)
+  spoof_spoof_dark_s01     p(live) 0.00 -> spoof (ok)
+  spoof_spoof_duct-tape_s01 p(live) 0.30 -> spoof (ok)
+  spoof_spoof_duct-tape_s02 p(live) 0.67 -> live  (WRONG)
+  spoof_spoof_empty_s01    p(live) 0.01 -> spoof (ok)
+
+Take-level confusion (rows = truth, columns = model):
+              live   spoof
+  live           6       0
+  spoof          1       3
 
 Final model weights (standardized features; + pushes toward live):
-  log_ac_std        +2.19
-  acf_peak          +0.87
-  band_fraction     +0.83
-  spectral_peak     -0.22
+  log_ac_std        +3.09
+  acf_peak          +0.80
+  band_fraction     +0.21
+  spectral_peak     +0.12
   clipped_fraction  +0.00
+
+numpy model vs scikit-learn: max difference 0.00e+00
