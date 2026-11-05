@@ -1,0 +1,37 @@
+Dataset: 8 takes -> 64 windows of 3 s (48 live, 16 spoof)
+People: elvin, sree | spoof takes: spoof_spoof_dark_s01, spoof_spoof_empty_s01
+
+Per-take feature averages:
+  take                           log_ac_std    band_fraction         acf_peak    spectral_peak clipped_fraction   hr_bpm
+  live_elvin_s01                      2.292            0.959            0.517            0.468            0.000       78
+  live_elvin_s02                      2.137            0.920            0.361            0.405            0.000       65
+  live_elvin_s03                      1.833            0.797            0.406            0.383            0.000       62
+  live_sree_s01                       2.148            0.873            0.568            0.370            0.000       71
+  live_sree_s02                       1.774            0.744            0.380            0.295            0.000       69
+  live_sree_s03                       2.020            0.850            0.339            0.404            0.000       57
+  spoof_spoof_dark_s01                0.188            0.393            0.135            0.290            0.000       62
+  spoof_spoof_empty_s01               0.256            0.565            0.181            0.404            0.000       74
+
+Held-out evaluation (each fold: unseen person + unseen spoof take):
+  test  elvin + spoof_spoof_dark_s01   FAR  0.0%  FRR  0.0%
+  test  elvin + spoof_spoof_empty_s01  FAR  0.0%  FRR  0.0%
+  test   sree + spoof_spoof_dark_s01   FAR  0.0%  FRR  0.0%
+  test   sree + spoof_spoof_empty_s01  FAR  0.0%  FRR  0.0%
+  overall (window level)          FAR  0.0%  FRR  0.0%
+
+Per-take decision (average live probability over its windows, held out):
+  live_elvin_s01           p(live) 0.99 -> live  (ok)
+  live_elvin_s02           p(live) 0.97 -> live  (ok)
+  live_elvin_s03           p(live) 0.93 -> live  (ok)
+  live_sree_s01            p(live) 0.98 -> live  (ok)
+  live_sree_s02            p(live) 0.85 -> live  (ok)
+  live_sree_s03            p(live) 0.91 -> live  (ok)
+  spoof_spoof_dark_s01     p(live) 0.03 -> spoof (ok)
+  spoof_spoof_empty_s01    p(live) 0.13 -> spoof (ok)
+
+Final model weights (standardized features; + pushes toward live):
+  log_ac_std        +2.19
+  acf_peak          +0.87
+  band_fraction     +0.83
+  spectral_peak     -0.22
+  clipped_fraction  +0.00
