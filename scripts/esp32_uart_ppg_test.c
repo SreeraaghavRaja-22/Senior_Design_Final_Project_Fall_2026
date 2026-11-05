@@ -17,8 +17,8 @@
 #include "freertos/task.h"
 
 #define PI_UART   UART_NUM_1
-#define PI_TX     GPIO_NUM_17
-#define PI_RX     GPIO_NUM_18
+#define PI_TX     17
+#define PI_RX     18
 #define SAMPLE_HZ 50
 #define BPM       72.0f
 
