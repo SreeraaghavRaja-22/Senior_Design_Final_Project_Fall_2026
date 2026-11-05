@@ -7,7 +7,8 @@ across the SSD1306 OLED, with FINGER ON / NO FINGER / NO SIGNAL above it.
 Install: sudo apt install python3-serial python3-smbus2 python3-pil
 Run:     python3 pi_ppg_receiver.py            (keep oled_text.py in the same folder)
 Save:    python3 pi_ppg_receiver.py --log finger01.csv
-Options: --invert   flip the trace if beats point down
+Options: --ymin/--ymax  fixed OLED range in ADC counts (default 0-4095, no autoscale)
+         --invert   flip the trace if beats point down
          --no-oled  print only
 
 To use it from the ML code:
@@ -40,7 +41,7 @@ LINK_TIMEOUT_S = 0.5
 # OLED trace
 FRAME_TIME = 0.1        # redraw about 10 times a second
 SAMPLES_PER_PIXEL = 5   # 128 px x 5 samples = 3.2 s on screen at 200 Hz
-MIN_SPAN = 20           # ADC counts; don't stretch tiny noise to full height
+Y_MIN, Y_MAX = 0, 4095  # fixed vertical range in ADC counts (12-bit full scale)
 WAVE_TOP = 13           # rows above this hold the status line
 
 
@@ -207,7 +208,7 @@ class PPGLink:
             self.log_file.flush()
 
 
-def trace_points(rows, width, top, bottom, invert):
+def trace_points(rows, width, top, bottom, y_min, y_max, invert):
     """Turn samples into OLED pixel columns, newest at the right edge.
 
     Each column is the average of SAMPLES_PER_PIXEL samples. Returns a list of
@@ -220,12 +221,8 @@ def trace_points(rows, width, top, bottom, invert):
                        else sum(group) / len(group))
     columns = columns[-width:]
 
-    good = [c for c in columns if c is not None]
-    if len(good) < 2:
+    if sum(c is not None for c in columns) < 2:
         return []
-    lo, hi = min(good), max(good)
-    span = max(hi - lo, MIN_SPAN)
-    mid = (hi + lo) / 2
     height = bottom - top
     x0 = width - len(columns)
 
@@ -236,7 +233,9 @@ def trace_points(rows, width, top, bottom, invert):
                 runs.append(run)
             run = []
             continue
-        frac = (value - mid) / span + 0.5   # 0 = bottom, 1 = top
+        # Fixed scale: y_min sits on the bottom row, y_max on the top row
+        frac = (value - y_min) / (y_max - y_min)   # 0 = bottom, 1 = top
+        frac = min(max(frac, 0.0), 1.0)            # off-scale values ride the edge
         if invert:
             frac = 1 - frac
         run.append((x0 + i, top + height - round(frac * height)))
@@ -245,7 +244,7 @@ def trace_points(rows, width, top, bottom, invert):
     return runs
 
 
-def draw_frame(rows, status, invert):
+def draw_frame(rows, status, y_min, y_max, invert):
     from PIL import Image, ImageDraw, ImageFont
     from oled_text import WIDTH, HEIGHT
 
@@ -255,7 +254,7 @@ def draw_frame(rows, status, invert):
     if not status.startswith("FINGER ON"):
         draw.text((10, 34), "place finger", fill=1)
         return image
-    for run in trace_points(rows, WIDTH, WAVE_TOP, HEIGHT - 1, invert):
+    for run in trace_points(rows, WIDTH, WAVE_TOP, HEIGHT - 1, y_min, y_max, invert):
         if len(run) == 1:
             draw.point(run, fill=1)
         else:
@@ -282,8 +281,14 @@ def main():
     parser.add_argument("--baud", type=int, default=115200)
     parser.add_argument("--log", help="save samples to this CSV file")
     parser.add_argument("--invert", action="store_true", help="flip the OLED trace")
+    parser.add_argument("--ymin", type=int, default=Y_MIN,
+                        help=f"ADC value at the bottom of the OLED (default {Y_MIN})")
+    parser.add_argument("--ymax", type=int, default=Y_MAX,
+                        help=f"ADC value at the top of the OLED (default {Y_MAX})")
     parser.add_argument("--no-oled", action="store_true", help="print only")
     args = parser.parse_args()
+    if args.ymax <= args.ymin:
+        parser.error("--ymax must be greater than --ymin")
 
     oled = None if args.no_oled else open_oled()
     link = PPGLink(args.port, args.baud, log_path=args.log)
@@ -309,7 +314,8 @@ def main():
                     status = "NO FINGER"
                 rows = link.window(trace_seconds) if alive else []
                 try:
-                    oled.show_image(draw_frame(rows, status, args.invert))
+                    oled.show_image(draw_frame(rows, status, args.ymin, args.ymax,
+                                               args.invert))
                 except OSError as e:
                     print(f"OLED: write failed ({e})")
 
