@@ -244,14 +244,16 @@ def trace_points(rows, width, top, bottom, y_min, y_max, invert):
     return runs
 
 
-def draw_frame(rows, status, y_min, y_max, invert):
+def draw_frame(rows, status, y_min, y_max, invert, always=False):
+    """Status text on top, trace below. The trace is only drawn while the status
+    says FINGER ON, unless always=True (used by collect_ppg.py for spoof takes)."""
     from PIL import Image, ImageDraw, ImageFont
     from oled_text import WIDTH, HEIGHT
 
     image = Image.new("1", (WIDTH, HEIGHT), 0)
     draw = ImageDraw.Draw(image)
     draw.text((0, 0), status, font=ImageFont.load_default(), fill=1)
-    if not status.startswith("FINGER ON"):
+    if not always and not status.startswith("FINGER ON"):
         draw.text((10, 34), "place finger", fill=1)
         return image
     for run in trace_points(rows, WIDTH, WAVE_TOP, HEIGHT - 1, y_min, y_max, invert):
@@ -286,6 +288,8 @@ def main():
     parser.add_argument("--ymax", type=int, default=Y_MAX,
                         help=f"ADC value at the top of the OLED (default {Y_MAX})")
     parser.add_argument("--no-oled", action="store_true", help="print only")
+    parser.add_argument("--always", action="store_true",
+                        help="draw the trace even when no finger is detected")
     args = parser.parse_args()
     if args.ymax <= args.ymin:
         parser.error("--ymax must be greater than --ymin")
@@ -315,7 +319,7 @@ def main():
                 rows = link.window(trace_seconds) if alive else []
                 try:
                     oled.show_image(draw_frame(rows, status, args.ymin, args.ymax,
-                                               args.invert))
+                                               args.invert, always=args.always))
                 except OSError as e:
                     print(f"OLED: write failed ({e})")
 
