@@ -52,6 +52,7 @@
  *  -----------------------------------------------------------------------------------
  *   RESULT,LIVE                or   RESULT,LIVE,0.93
  *   RESULT,SPOOF               or   RESULT,SPOOF,0.12
+ *   RESULT,RETRY               Board 2 lost PPG samples; shows "RETRY / Signal lost"
  *
  *  Libraries (Arduino Library Manager)
  *  -----------------------------------
@@ -468,13 +469,14 @@ void runVerifySession() {
   // 4) Wait for Board 2's ML verdict
   showText("Analyzing", "Waiting for Board 2...");
   char line[48];
-  int  live = -1;                                    // -1 none, 0 spoof, 1 live
+  int  live = -1;                                    // -1 none, 0 spoof, 1 live, 2 retry
   char prob[12] = "";
   uint32_t t0 = millis();
   while (millis() - t0 < ML_REPLY_TIMEOUT_MS) {
     if (piReadLine(line, sizeof(line))) {
       if (strncmp(line, "RESULT,LIVE", 11) == 0)  live = 1;
       if (strncmp(line, "RESULT,SPOOF", 12) == 0) live = 0;
+      if (strncmp(line, "RESULT,RETRY", 12) == 0) live = 2;   // Board 2 lost PPG samples
       if (live >= 0) {
         char *comma = strchr(line + 7, ',');         // optional probability field
         if (comma) strncpy(prob, comma + 1, sizeof(prob) - 1);
@@ -489,6 +491,7 @@ void runVerifySession() {
   snprintf(l2, sizeof(l2), fpResult > 0 ? "Fingerprint ID %d" : "Unknown fingerprint", fpResult);
   if (live == 1)      snprintf(l3, sizeof(l3), "Liveness: LIVE %s", prob);
   else if (live == 0) snprintf(l3, sizeof(l3), "Liveness: SPOOF %s", prob);
+  else if (live == 2) snprintf(l3, sizeof(l3), "Liveness: signal lost");
   else                snprintf(l3, sizeof(l3), "Liveness: no reply");
 
   if (fpResult > 0 && live == 1) {
@@ -497,6 +500,9 @@ void runVerifySession() {
   } else if (live == 0) {
     showText("SPOOF!", l2, l3);
     fingerprint.ctrlLED(eFastBlink, eLEDMagenta, 5);
+  } else if (live == 2) {
+    showText("RETRY", "Signal lost", l2, "Try again");
+    fingerprint.ctrlLED(eFastBlink, eLEDYellow, 3);
   } else if (fpResult <= 0) {
     showText("DENIED", l2, l3);
     fingerprint.ctrlLED(eFastBlink, eLEDRed, 3);
