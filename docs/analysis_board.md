@@ -67,10 +67,16 @@ The ESP32 also sends type `0x02` event frames with an ASCII payload (`BOOT`,
 `SESSION,<sid>`, `FP,<sid>,<id>`, `END,<sid>,<n>`, `ENROLL,<id>`, `CLEARED`). The Pi
 ignores these for now.
 
+The Pi reads the `SESSION` and `FP,<sid>,<id>` events to get the fingerprint result.
+
 After each check, PulsePrint sends one ASCII line back to the ESP32:
-`RESULT,LIVE,0.93` or `RESULT,SPOOF,0.12`. The ESP32 shows GRANTED / SPOOF! / DENIED
-on its own OLED. It waits only 3 s after its 6 s PPG window, so keep PulsePrint's
-`--check-seconds` at 6 or less. RETRY results send nothing (ESP32 shows "no reply").
+`RESULT,LIVE,0.93`, `RESULT,SPOOF,0.12` or `RESULT,RETRY`. The ESP32 combines it
+with its fingerprint match and shows GRANTED / DENIED / SPOOF! / RETRY on its own OLED.
+
+Timing: the ESP32 waits for the reply until 12 s after a scan starts
+(`PPG_WINDOW_S` 9 + `ML_REPLY_TIMEOUT_MS` 3 s). The Pi replies 7.5-10.5 s in
+(1-4 s settle + 6 s record + model). If you raise `--check-seconds` or
+`SETTLE_MAX_S`, raise `PPG_WINDOW_S` on the ESP32 by the same amount.
 
 ESP32 firmware: [`firmware/board1_pulseprint/board1_pulseprint.ino`](../firmware/board1_pulseprint/board1_pulseprint.ino)
 (Arduino IDE, board "ESP32S3 Dev Module"). ESP32 TX GPIO 47 → Pi pin 10,
@@ -107,12 +113,20 @@ Everyday commands (on the Pi):
 
 1. The OLED shows the live trace and `PLACE FINGER`.
 2. Touching the fingerprint sensor starts a check (as a service there is no
-   keyboard, so Enter does nothing). It waits 0.5 s, then records 6 s of PPG.
-3. The result shows on the OLED for 3 s, with a chime (LIVE) or error tones (SPOOF):
-   - `LIVE 72bpm p=0.97`
+   keyboard, so Enter does nothing). The OLED shows `HOLD STILL...` while the Pi
+   waits for the finger-placement swing to pass: until the signal hasn't hit
+   0 or 4095 for 0.5 s (at least 1 s, at most 4 s). Then it records 6 s of PPG.
+   The whole check takes about 8-11 s.
+3. The result shows on the OLED for 3 s. Only GRANTED plays the chime; everything
+   else plays error tones:
+   - `GRANTED 72bpm`: live pulse and a matched fingerprint
+   - `DENIED: unknown print`: live pulse, but the fingerprint didn't match
+     (or no fingerprint result arrived)
+   - `LIVE 72bpm (no FP)`: Enter-key test from a terminal, no fingerprint
    - `SPOOF p=0.08`: the model says no pulse
    - `SPOOF unsteady 41`: heart rate jumped around (spread ≥ 20 bpm)
-   - `SPOOF clipped`: signal hit 0 or 4095; too much pressure or gain
+   - `SPOOF clipped`: signal still hit 0 or 4095 during the recording; finger
+     moved, too much pressure, or gain too high
    - `RETRY: signal lost`: samples were lost or the ESP32 restarted
 
 Every check is added to `~/ppg_data/attempts.csv`, and its raw samples are saved in

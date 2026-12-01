@@ -28,10 +28,10 @@ Needs (all already on the Pi): numpy, scipy, oled_text.py, pi_ppg_receiver.py,
 collect_ppg.py, and ../Data_Training/{preprocess.py, liveness.py,
 models/liveness_baseline.json}.
 
-Timing: the ESP32 stops waiting 9 s after a scan starts (6 s PPG window + 3 s
-ML_REPLY_TIMEOUT_MS). The Pi replies at ~6.6-7 s (0.5 s settle + 6 s record +
-model). If --check-seconds or the settle delay grows, raise ML_REPLY_TIMEOUT_MS
-on the ESP32 by the same amount.
+Timing: the ESP32 stops waiting 12 s after a scan starts (9 s PPG window + 3 s
+ML_REPLY_TIMEOUT_MS). The Pi replies at ~7.5-10.5 s (1-4 s settle until the
+signal stops clipping + 6 s record + model). If --check-seconds or SETTLE_MAX_S
+grows, raise PPG_WINDOW_S or ML_REPLY_TIMEOUT_MS on the ESP32 by the same amount.
 """
 import argparse
 import datetime
@@ -53,6 +53,11 @@ from collect_ppg import OledView, beep_file, play, record_take, save_take   # no
 
 RESULT_HOLD_S = 3.0     # how long LIVE / SPOOF stays on the OLED
 MAX_LOST_FRACTION = 0.05
+# Wait for the finger-placement swing to pass before recording (see wait_for_settle).
+# The ESP32 must keep waiting for the reply at least SETTLE_MAX_S + check seconds + ~1 s.
+SETTLE_MIN_S = 1.0
+SETTLE_MAX_S = 4.0
+SETTLE_QUIET_S = 0.5
 LOG_PATH = os.path.expanduser("~/ppg_data/attempts.csv")
 CHECKS_DIR = os.path.expanduser("~/ppg_data/checks")   # raw samples of every check
 
@@ -90,9 +95,29 @@ class PulsePrint:
                 return "enter"
             now_on = self.link.finger
             if now_on and not was_on and self.link.link_alive():
-                time.sleep(0.5)   # let the finger settle before recording
+                waited = self.wait_for_settle()
+                print(f"  settled after {waited:.1f} s")
                 return "finger"
             was_on = now_on
+            time.sleep(0.05)
+
+    def wait_for_settle(self):
+        """After a finger lands, the signal swings to 0 / 4095 for 1-3 s while the
+        front end recovers. Wait until the last SETTLE_QUIET_S has no clipped
+        samples (at least SETTLE_MIN_S, at most SETTLE_MAX_S), so the recording
+        starts on a usable signal. Returns the seconds waited."""
+        self.status = "HOLD STILL..."
+        start = time.monotonic()
+        need = int(SETTLE_QUIET_S * pp.FS)
+        while True:
+            waited = time.monotonic() - start
+            if waited >= SETTLE_MAX_S:
+                return waited
+            if waited >= SETTLE_MIN_S:
+                recent = [r[1] for r in self.link.window(SETTLE_QUIET_S)]
+                recent = [a for a in recent if a == a]          # drop lost samples (NaN)
+                if len(recent) >= need * 0.9 and not any(a <= 0 or a >= pp.ADC_MAX for a in recent):
+                    return waited
             time.sleep(0.05)
 
     # ---------- one check ----------

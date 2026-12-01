@@ -101,7 +101,10 @@ constexpr auto eLEDMagenta  = DFRobot_ID809::eLEDMagenta;
 // ===========================================================================
 #define PPG_FS_HZ            200    // PPG sample rate (Hz). Must match the model (200)
 #define PPG_OVERSAMPLE        16    // ADC reads averaged per sample (noise reduction)
-#define PPG_WINDOW_S           6    // seconds of PPG per verify attempt (OLED progress bar)
+#define PPG_WINDOW_S           9    // seconds per verify attempt (OLED progress bar). Board 2
+                                    // waits 1-4 s for the finger-placement swing to settle,
+                                    // then records 6 s, so its reply comes ~7.5-10.5 s in;
+                                    // this + ML_REPLY_TIMEOUT_MS must stay above that
 #define PPG_FRAME_SAMPLES     10    // samples per binary frame -> 20 frames/s
 
 #define FP_BAUD           115200    // SEN0348 default
