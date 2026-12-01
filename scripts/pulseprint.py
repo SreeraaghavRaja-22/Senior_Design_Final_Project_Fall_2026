@@ -15,6 +15,7 @@ Each check:
                GRANTED -> live pulse + matched print: success chime
                DENIED  -> live pulse + unknown print (or no FP result): error tones
                SPOOF   -> no live pulse, whatever the print: error tones
+                          (OLED says "FP OK - NO HEARTBEAT" if the print matched)
                RETRY   -> too many lost samples or the ESP32 restarted
                LIVE_NO_FP -> Enter-key test (no fingerprint): success chime
   Then back to WAITING. Every check is appended to ~/ppg_data/attempts.csv and
@@ -225,6 +226,11 @@ class PulsePrint:
                         self.status = "DENIED: unknown print"
                     elif verdict == "LIVE_NO_FP":
                         self.status = f"LIVE {r['hr_bpm']:.0f}bpm (no FP)"
+                    elif fp_id is not None and fp_id > 0 and r["reason"] != "signal clipped":
+                        # Known print, no pulse: e.g. a fake finger carrying a real print
+                        self.status = "FP OK - NO HEARTBEAT"
+                    elif fp_id is not None and fp_id > 0:
+                        self.status = "FP OK - SIG CLIPPED"
                     elif r["reason"] == "signal clipped":
                         self.status = "SPOOF clipped"
                     elif r["reason"] == "unsteady rhythm":
