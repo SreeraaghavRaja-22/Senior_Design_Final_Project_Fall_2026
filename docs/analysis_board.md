@@ -8,12 +8,27 @@ ESP32 (Board 1)  --UART 115200-->  Pi Zero 2 W (Board 2)  -->  OLED (I2C) + DAC 
 fingerprint + PPG ADC              pulseprint.py + liveness model
 ```
 
+> [!IMPORTANT]
+> **Always shut the Pi down before unplugging it.**
+>
+> ```
+> ssh -t faker@100.100.123.4 'sudo shutdown -h now'
+> ```
+>
+> Wait until the green LED stops flashing (about 10 s), then pull the power.
+>
+> Pulling the power while the Pi is running can corrupt its network files. On
+> Nov 24, 2026 this left a broken file in `/etc/netplan/`, and the Pi stopped
+> joining Wi-Fi on boot even though the hotspot and password were correct. See
+> [Wi-Fi won't connect](#wi-fi-wont-connect) for how it was fixed.
+
 ## Connecting to the Pi
 
 | | |
 |---|---|
 | SSH | `ssh faker@100.100.123.4` (Tailscale IP; `faker.local` does not resolve from the Mac) |
 | Tailscale | Must be on, on both the Mac and the Pi. The first SSH in a while may print a login link to approve. |
+| Wi-Fi | Phone hotspot `Aeetes`, which must be on 2.4 GHz (iPhone: Personal Hotspot → Maximize Compatibility). The Zero 2 W can't see 5 GHz. |
 | Repo on the Pi | `~/Senior_Design_Final_Project_Fall_2026`, on branch `claude/tender-heisenberg-4dygnz` |
 | sudo | Asks for the Pi password. From the Mac, use `ssh -t faker@100.100.123.4 'sudo ...'`. |
 
@@ -40,13 +55,30 @@ in by hand. If you retrain the model, copy the new `liveness_baseline.json` to t
 | 1 | sequence number |
 | 1 | payload length (max 64) |
 | 4 | index of the first sample (uint32, little-endian) |
-| 1 | finger flag (1 = finger on the fingerprint sensor) |
+| 1 | session flag (1 while the ESP32 runs a verify session; PulsePrint starts a check when it turns on) |
 | 2 × N | ADC samples (uint16, little-endian, 0-4095) |
 | 2 | CRC-16/CCITT (init `0xFFFF`) over type through payload, little-endian |
 
+PPG frames are sent all the time (10 samples every 50 ms), even when idle.
+Samples are raw ADC counts at 200 Hz, the same as the Nov 5 training recordings,
+so the model works unchanged.
+
+The ESP32 also sends type `0x02` event frames with an ASCII payload (`BOOT`,
+`SESSION,<sid>`, `FP,<sid>,<id>`, `END,<sid>,<n>`, `ENROLL,<id>`, `CLEARED`). The Pi
+ignores these for now.
+
+After each check, PulsePrint sends one ASCII line back to the ESP32:
+`RESULT,LIVE,0.93` or `RESULT,SPOOF,0.12`. The ESP32 shows GRANTED / SPOOF! / DENIED
+on its own OLED. It waits only 3 s after its 6 s PPG window, so keep PulsePrint's
+`--check-seconds` at 6 or less. RETRY results send nothing (ESP32 shows "no reply").
+
+ESP32 firmware: [`firmware/board1_pulseprint/board1_pulseprint.ino`](../firmware/board1_pulseprint/board1_pulseprint.ino)
+(Arduino IDE, board "ESP32S3 Dev Module"). ESP32 TX GPIO 47 → Pi pin 10,
+ESP32 RX GPIO 21 ← Pi pin 8.
+
 If the ESP32 sends plain text instead (for example `0` / `1` from the Batch 1
-finger-detect test), PulsePrint prints `NO DATA` and exits. The ESP32 PPG
-firmware is not in this repo yet; add it under `firmware/` so it can't get lost.
+finger-detect test, or `PPG,...` lines from the earlier Board 1 sketch),
+PulsePrint prints `NO DATA` and restarts every 15 s.
 
 ## PulsePrint service (runs all the time)
 
@@ -135,11 +167,47 @@ print(len(b), 'bytes', 'PPG frames' if b'\xaa\x55' in b else 'no PPG frames', b[
 
 | Symptom | Likely cause |
 |---|---|
-| SSH times out | Tailscale is off on the Mac (`tailscale status`) |
+| SSH times out | Tailscale is off on the Mac (`tailscale status`), or the Pi isn't on Wi-Fi (see [Wi-Fi won't connect](#wi-fi-wont-connect)) |
 | `NO DATA` | ESP32 not running the PPG frame firmware, wiring, or another script has the port |
 | UART shows `0` / `1` text | ESP32 is running the Batch 1 finger-detect test, not the PPG firmware |
 | `SPOOF clipped` with a real finger | Pressing too hard, or amplifier gain too high |
 | OLED blank | `python3 i2c_test.py` should find `0x3C`; check SDA/SCL and 3.3 V |
+
+## Wi-Fi won't connect
+
+Check these in order:
+
+1. **Is the hotspot visible and on 2.4 GHz?** Hold Option and click the Mac's Wi-Fi
+   icon, then hover over `Aeetes`: the channel must be 1-13. Keep the phone's hotspot
+   screen open while the Pi boots.
+2. **Is the SD card's Wi-Fi config right?** Put the card in the Mac and open
+   `bootfs/network-config`. It must list `Aeetes` with the right password. Nothing in
+   `config.txt` or `cmdline.txt` should disable Wi-Fi (`cmdline.txt` should include
+   `cfg80211.ieee80211_regdom=US`).
+3. **Are the Pi's network files broken?** This was the cause on Nov 24, 2026. Once you
+   can reach the Pi again:
+   ```
+   ssh -t faker@100.100.123.4 'sudo netplan generate && echo NETPLAN OK'
+   ```
+   Anything other than `NETPLAN OK` means a file in `/etc/netplan/` is broken, and
+   none of the network settings (Wi-Fi included) get applied at boot.
+
+**If you can't reach the Pi at all** (broken network files, Wi-Fi never comes up),
+make the Pi rebuild its network setup from the SD card:
+
+1. Put the card in the Mac.
+2. Change the setup ID to a new value in **both** `bootfs/meta-data`
+   (`instance-id: ...`) and `bootfs/cmdline.txt` (`ds=nocloud;i=...`). The two must
+   match. For example, add `-2` to the end.
+3. Boot the Pi with the hotspot on and wait 3-5 minutes.
+
+On the next boot the Pi re-runs its first-boot setup (`user-data` and
+`network-config`), which rewrites the network files. It also reapplies the login
+password and SSH settings, and rewrites the Raspberry Pi Connect key, so
+Raspberry Pi Connect may need signing in again. Code, services and data are not touched.
+
+Current setup ID: `rpi-imager-1792743987236-wifi-debug`. The earlier ones were
+`rpi-imager-1792743987236` (original) and `...-wifi-fix` (Oct 23).
 
 ## Known issues
 

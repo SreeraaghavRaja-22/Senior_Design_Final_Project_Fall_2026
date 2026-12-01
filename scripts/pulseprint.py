@@ -3,27 +3,35 @@
 
 Each check:
   1. WAITING   OLED shows the live trace and "PLACE FINGER".
-  2. CHECKING  started by the fingerprint sensor's finger flag turning on, or by
-               pressing Enter in this terminal. Records CHECK_S seconds of PPG.
-  3. RESULT    LIVE only if BOTH: the model's average p(live) over the 3 s
-               windows >= threshold, AND the heart rate stays steady across
-               the windows (spread < 20 bpm; objects and noise jump around).
-               LIVE  -> success chime, "LIVE 72bpm p=0.97" on the OLED
-               SPOOF -> error tones,  "SPOOF p=0.08" or "SPOOF unsteady 41"
-               RETRY -> too many lost samples or the ESP32 restarted
+  2. CHECKING  started by the ESP32's session flag turning on (a finger on the
+               fingerprint sensor), or by pressing Enter in this terminal.
+               Records CHECK_S seconds of PPG.
+  3. RESULT    The pulse is LIVE only if BOTH: the model's average p(live) over
+               the 3 s windows >= threshold, AND the heart rate stays steady
+               across the windows (spread < 20 bpm). The ESP32 is told
+               RESULT,LIVE / RESULT,SPOOF / RESULT,RETRY. The final verdict also
+               uses the fingerprint result from the ESP32's FP event (same rule
+               as the ESP32):
+               GRANTED -> live pulse + matched print: success chime
+               DENIED  -> live pulse + unknown print (or no FP result): error tones
+               SPOOF   -> no live pulse, whatever the print: error tones
+               RETRY   -> too many lost samples or the ESP32 restarted
+               LIVE_NO_FP -> Enter-key test (no fingerprint): success chime
   Then back to WAITING. Every check is appended to ~/ppg_data/attempts.csv and
   its raw samples are saved in ~/ppg_data/checks/ (to study wrong answers).
 
 Run (from scripts/, after stopping pi_ppg_receiver.py / collect_ppg.py):
     python3 pulseprint.py
-Options: --check-seconds 8  --model PATH  --no-sound  --no-oled  --ymin/--ymax
+Options: --check-seconds 6  --model PATH  --no-sound  --no-oled  --ymin/--ymax
 
 Needs (all already on the Pi): numpy, scipy, oled_text.py, pi_ppg_receiver.py,
 collect_ppg.py, and ../Data_Training/{preprocess.py, liveness.py,
 models/liveness_baseline.json}.
 
-Later: when the ESP32 sends fingerprint-match frames, accept only if the
-fingerprint matches AND the PPG says LIVE (see decide() below).
+Timing: the ESP32 stops waiting 9 s after a scan starts (6 s PPG window + 3 s
+ML_REPLY_TIMEOUT_MS). The Pi replies at ~6.6-7 s (0.5 s settle + 6 s record +
+model). If --check-seconds or the settle delay grows, raise ML_REPLY_TIMEOUT_MS
+on the ESP32 by the same amount.
 """
 import argparse
 import datetime
@@ -88,7 +96,7 @@ class PulsePrint:
             time.sleep(0.05)
 
     # ---------- one check ----------
-    def check(self):
+    def check(self, trigger):
         play(self.start_sound, self.sound)
         started = datetime.datetime.now()
         rows, delta = record_take(self.link, self.args.check_seconds, self.view)
@@ -96,13 +104,22 @@ class PulsePrint:
         windows = pp.take_windows(adc)
         lost = delta["lost"] / max(len(rows), 1)
         if len(windows) < 3 or delta["restarts"] or lost > MAX_LOST_FRACTION:
-            return "RETRY", None, delta, None
+            self.link.send_line("RESULT,RETRY")
+            return "RETRY", None, delta, None, None
         result = self.model.check(adc)
-        verdict = self.decide(result)
-        path = self.save(rows, started, verdict, result, delta)
-        return verdict, result, delta, path
+        # Reply before saving: the ESP32 stops waiting 3 s after its 6 s PPG window.
+        # It only understands LIVE / SPOOF / RETRY and combines the fingerprint itself.
+        live_word = "LIVE" if result["live"] else "SPOOF"
+        self.link.send_line(f"RESULT,{live_word},{result['p_live']:.2f}")
+        # The FP event arrives ~0.5-1 s into the scan, long before recording ends.
+        # Enter-key tests have no fingerprint, so they ignore it.
+        fp = self.link.fp_result if trigger == "finger" else None
+        fp_id = fp[1] if fp else None
+        verdict = self.decide(result, fp_id, trigger)
+        path = self.save(rows, started, verdict, result, delta, fp_id)
+        return verdict, result, delta, path, fp_id
 
-    def save(self, rows, started, verdict, result, delta):
+    def save(self, rows, started, verdict, result, delta, fp_id=None):
         """Keep the raw check so wrong answers can be studied and added to training."""
         os.makedirs(CHECKS_DIR, exist_ok=True)
         path = os.path.join(CHECKS_DIR, f"check_{started:%Y%m%d-%H%M%S}_{verdict.lower()}.csv")
@@ -113,13 +130,22 @@ class PulsePrint:
             "lost_samples": delta["lost"], "crc_errors": delta["crc_errors"],
             "verdict": verdict, "p_live": f"{result['p_live']:.3f}",
             "hr_bpm": f"{result['hr_bpm']:.0f}", "hr_spread_bpm": f"{result['hr_spread']:.1f}",
-            "reason": result["reason"],
+            "reason": result["reason"], "fp_id": "" if fp_id is None else fp_id,
         })
         return path
 
-    def decide(self, result):
-        # Fingerprint match will be combined here later: LIVE only if both pass.
-        return "LIVE" if result["live"] else "SPOOF"
+    def decide(self, result, fp_id, trigger):
+        """Same rule as the ESP32:
+            pulse SPOOF                     -> SPOOF
+            pulse LIVE, fp_id 0 or -1       -> DENIED  (no match / capture failed)
+            pulse LIVE, fp_id > 0           -> GRANTED (matched stored ID)
+        Enter-key tests have no fingerprint and give LIVE_NO_FP. A sensor-started
+        check whose FP event never arrived counts as DENIED, never as a pass."""
+        if not result["live"]:
+            return "SPOOF"
+        if trigger != "finger":
+            return "LIVE_NO_FP"
+        return "GRANTED" if fp_id is not None and fp_id > 0 else "DENIED"
 
     def log(self, trigger, verdict, result, delta):
         new = not os.path.exists(LOG_PATH)
@@ -161,25 +187,31 @@ class PulsePrint:
                 self.status = "PLACE FINGER"
                 trigger = self.wait_for_trigger()
                 print(f"\nChecking ({trigger})...")
-                verdict, result, delta, path = self.check()
+                verdict, result, delta, path, fp_id = self.check(trigger)
                 if verdict == "RETRY":
                     self.status = "RETRY: signal lost"
                     print(f"  RETRY: {delta['lost']} samples lost / restarts {delta['restarts']}")
                     play(self.bad_sound, self.sound)
                 else:
                     r = result
-                    if verdict == "LIVE":
-                        self.status = f"LIVE {r['hr_bpm']:.0f}bpm p={r['p_live']:.2f}"
+                    if verdict == "GRANTED":
+                        self.status = f"GRANTED {r['hr_bpm']:.0f}bpm"
+                    elif verdict == "DENIED":
+                        self.status = "DENIED: unknown print"
+                    elif verdict == "LIVE_NO_FP":
+                        self.status = f"LIVE {r['hr_bpm']:.0f}bpm (no FP)"
                     elif r["reason"] == "signal clipped":
                         self.status = "SPOOF clipped"
                     elif r["reason"] == "unsteady rhythm":
                         self.status = f"SPOOF unsteady {r['hr_spread']:.0f}"
                     else:
                         self.status = f"SPOOF p={r['p_live']:.2f}"
-                    print(f"  {verdict} ({r['reason']})  p(live) {r['p_live']:.2f}  "
+                    fp_text = "no FP event" if fp_id is None else f"FP id {fp_id}"
+                    print(f"  {verdict} ({r['reason']}, {fp_text})  p(live) {r['p_live']:.2f}  "
                           f"HR {r['hr_bpm']:.0f} bpm, spread {r['hr_spread']:.1f} bpm  "
                           f"({r['windows']} windows)  saved {path}")
-                    play(self.ok_sound if verdict == "LIVE" else self.bad_sound, self.sound)
+                    ok = verdict in ("GRANTED", "LIVE_NO_FP")
+                    play(self.ok_sound if ok else self.bad_sound, self.sound)
                 self.log(trigger, verdict, result, delta)
                 time.sleep(RESULT_HOLD_S)
                 self.enter.clear()   # ignore Enter presses made during the check
@@ -194,8 +226,9 @@ class PulsePrint:
 def main():
     parser = argparse.ArgumentParser(description="PulsePrint liveness check")
     parser.add_argument("--model", default=os.path.join(TRAINING, "models", "liveness_baseline.json"))
-    parser.add_argument("--check-seconds", type=float, default=8.0,
-                        help="seconds recorded per check (at least 5; 8 tested best)")
+    parser.add_argument("--check-seconds", type=float, default=6.0,
+                        help="seconds recorded per check (at least 5; matches the ESP32's "
+                             "6 s window, which only waits 3 s more for the result)")
     parser.add_argument("--port", default="/dev/serial0")
     parser.add_argument("--no-sound", action="store_true")
     parser.add_argument("--no-oled", action="store_true")

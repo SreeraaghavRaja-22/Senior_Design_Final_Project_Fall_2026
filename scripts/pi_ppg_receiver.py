@@ -32,6 +32,7 @@ import serial
 SAMPLE_RATE_HZ = 200
 SYNC = b"\xAA\x55"
 TYPE_PPG = 0x01
+TYPE_EVENT = 0x02   # ASCII payload: BOOT, SESSION,<sid>, FP,<sid>,<id>, END,... (see firmware/)
 MAX_PAYLOAD = 64
 HEADER_LEN = 5   # sync (2), type, seq, len
 CRC_LEN = 2
@@ -103,6 +104,8 @@ class PPGLink:
         self.rows = collections.deque(maxlen=history_s * SAMPLE_RATE_HZ)
         self.next_index = None
         self.finger = False
+        self.fp_result = None      # (session_id, fp_id) from the latest "FP,<sid>,<id>" event
+        self.events = 0            # EVENT frames received (for stats/debug)
         self.samples_received = 0
         self.samples_lost = 0
         self.restarts = 0
@@ -131,6 +134,13 @@ class PPGLink:
         self.port.close()
         if self.log_file:
             self.log_file.close()
+
+    def send_line(self, text):
+        """Send one ASCII line to the ESP32, e.g. "RESULT,LIVE,0.93"."""
+        try:
+            self.port.write((text + "\n").encode("ascii"))
+        except (serial.SerialException, OSError) as e:
+            self.last_error = str(e)
 
     def link_alive(self):
         last = self.last_frame_time
@@ -168,7 +178,22 @@ class PPGLink:
                 for frame_type, _seq, payload in frames:
                     if frame_type == TYPE_PPG:
                         self._handle_ppg(payload)
-                    # Other types are ignored, so match results can be added later
+                    elif frame_type == TYPE_EVENT:
+                        self._handle_event(payload)
+
+    def _handle_event(self, payload):
+        """ASCII events from the ESP32: BOOT, SESSION,<sid>, FP,<sid>,<id>, END, ..."""
+        self.events += 1
+        parts = payload.decode("ascii", "replace").split(",")
+        try:
+            if parts[0] == "SESSION":
+                # New scan: forget the old result. Not cleared when the Pi's check
+                # starts, because the FP event can arrive just before that.
+                self.fp_result = None
+            elif parts[0] == "FP" and len(parts) == 3:
+                self.fp_result = (int(parts[1]), int(parts[2]))
+        except ValueError:
+            self.bad_frames += 1   # malformed text; don't let it kill the reader thread
 
     def _handle_ppg(self, payload):
         # A frame can pass the CRC and still be the wrong shape (firmware bug);
