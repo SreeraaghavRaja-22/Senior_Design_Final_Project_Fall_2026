@@ -1,6 +1,6 @@
 {
     "idf.currentSetup": "/Users/sreer/.espressif/v6.1/esp-idf",
-    "cmake.sourceDirectory": "/Users/sreer/Fall_2026/FINAL_PROJECT/Senior_Design_Final_Project_Fall_2026/FP_Board1",
+    "cmake.sourceDirectory": "/Users/sreer/Fall_2026/FINAL_PROJECT/Senior_Design_Final_Project_Fall_2026/firmware/FP_Board1",
     "idf.openOcdConfigs": [
         "board/esp32s3-builtin.cfg"
     ],
