@@ -2,10 +2,10 @@
 """PulsePrint - train a small neural network (MLP) and compare it with the
 logistic regression baseline, on exactly the same data and held-out tests.
 
-Run from Data_Training/:   venv/bin/python train_mlp.py
-Reads data/raw/*.csv (same as train_baseline.py). Writes only NEW files:
-    models/liveness_mlp.json   plain-number MLP for the Pi (liveness_mlp.py)
-    models/mlp_report.txt      the comparison below
+Run from Data_Training/:   venv/bin/python mlp_test/train_mlp.py
+Reads data/raw/*.csv (same as train_baseline.py). Writes only into mlp_test/:
+    mlp_test/liveness_mlp.json   plain-number MLP (run it with liveness_mlp.py)
+    mlp_test/mlp_report.txt      the comparison below
 It does not touch the baseline model or its report.
 
 Every model sees the same 5 hand-crafted features per 3 s window
@@ -23,10 +23,13 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-import preprocess as pp
-from liveness import LivenessModel
-from liveness_mlp import MLPLivenessModel
-from train_baseline import (MAX_CLIPPED_FRACTION, MAX_HR_SPREAD_BPM, MODELS, THRESHOLD,
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))   # Data_Training/: preprocess, liveness, train_baseline
+
+import preprocess as pp                                                    # noqa: E402
+from liveness import LivenessModel                                         # noqa: E402
+from liveness_mlp import MLPLivenessModel                                  # noqa: E402
+from train_baseline import (MAX_CLIPPED_FRACTION, MAX_HR_SPREAD_BPM, THRESHOLD,  # noqa: E402
                             load_dataset, new_model, rates)
 
 SEEDS = [0, 1, 2, 3, 4]
@@ -139,8 +142,7 @@ def main():
     model = new_mlp(EXPORT_LAYERS, SEEDS[0]).fit(X, y)
     scaler = model.named_steps["standardscaler"]
     mlp = model.named_steps["mlpclassifier"]
-    path = os.path.join(MODELS, "liveness_mlp.json")
-    os.makedirs(MODELS, exist_ok=True)
+    path = os.path.join(HERE, "liveness_mlp.json")
     with open(path, "w") as f:
         json.dump({"type": "mlp", "layers": list(EXPORT_LAYERS), "activation": "relu",
                    "alpha": ALPHA, "seed": SEEDS[0],
@@ -157,13 +159,13 @@ def main():
     check = MLPLivenessModel(path)
     diff = np.max(np.abs(check.predict_proba(X) - model.predict_proba(X)[:, 1]))
     report(f"Exported MLP {'-'.join(map(str, EXPORT_LAYERS))} (seed {SEEDS[0]}, all data) -> "
-           f"models/liveness_mlp.json; numpy vs scikit-learn max difference {diff:.2e}")
+           f"mlp_test/liveness_mlp.json; numpy vs scikit-learn max difference {diff:.2e}")
     if diff > 1e-6:
         sys.exit("ERROR: exported model doesn't match")
 
-    with open(os.path.join(MODELS, "mlp_report.txt"), "w") as f:
+    with open(os.path.join(HERE, "mlp_report.txt"), "w") as f:
         f.write("\n".join(out) + "\n")
-    print("Saved models/liveness_mlp.json and models/mlp_report.txt")
+    print("Saved mlp_test/liveness_mlp.json and mlp_test/mlp_report.txt")
 
 
 if __name__ == "__main__":

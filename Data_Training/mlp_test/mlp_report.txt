@@ -21,4 +21,4 @@ MLP rows: one line per random seed, then the mean.
   MLP 16-8 ReLU seed 4                241    29.7%     0.0%    4/40      0/120     0/24      0/72  
   MLP 16-8 ReLU mean                  241    29.7%     0.0%     11.5%      0.0%      0.0%      0.0%
 
-Exported MLP 8 (seed 0, all data) -> models/liveness_mlp.json; numpy vs scikit-learn max difference 0.00e+00
+Exported MLP 8 (seed 0, all data) -> mlp_test/liveness_mlp.json; numpy vs scikit-learn max difference 0.00e+00

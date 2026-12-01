@@ -1,21 +1,25 @@
 """PulsePrint - run the small neural network (MLP) liveness model with numpy only.
 
     from liveness_mlp import MLPLivenessModel
-    model = MLPLivenessModel("models/liveness_mlp.json")
+    model = MLPLivenessModel("mlp_test/liveness_mlp.json")
     result = model.check(raw_adc)   # same result dict as liveness.LivenessModel
 
 Same features, check rules (clipping, average p(live) >= threshold, steady heart
-rate) and output as the logistic regression in liveness.py. Only the step from
+rate) and output as the logistic regression in ../liveness.py. Only the step from
 features to p(live) differs: fully connected layers with ReLU on the hidden
 layers and a sigmoid on the output. The JSON holds plain numbers written by
 train_mlp.py, so the Pi needs only numpy (no scikit-learn, PyTorch or TensorFlow).
 """
 import json
+import os
+import sys
 
 import numpy as np
 
-import preprocess as pp
-from liveness import DEFAULT_MAX_CLIPPED_FRACTION, DEFAULT_MAX_HR_SPREAD_BPM, LivenessModel
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # Data_Training/
+
+import preprocess as pp                                                          # noqa: E402
+from liveness import DEFAULT_MAX_CLIPPED_FRACTION, DEFAULT_MAX_HR_SPREAD_BPM, LivenessModel  # noqa: E402
 
 
 class MLPLivenessModel(LivenessModel):

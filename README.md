@@ -34,9 +34,9 @@ carrying a copied print is rejected.
 │   ├── preprocess.py            filtering, 3 s windows, features
 │   ├── liveness.py              runs the logistic regression with numpy (used on the Pi)
 │   ├── train_baseline.py        trains + tests the logistic regression
-│   ├── train_mlp.py             neural network (MLP) comparison
-│   ├── liveness_mlp.py          runs the MLP with numpy
-│   ├── models/                  exported models (.json) and test reports
+│   ├── models/                  exported model (.json) and test report used on the Pi
+│   ├── mlp_test/                neural network (MLP) vs logistic regression comparison
+│   │                            (train_mlp.py, liveness_mlp.py, its model and report)
 │   └── notebooks/               scratch notebooks
 │
 ├── hardware/amplifier/          LTspice simulations of the Class-AB amplifier
