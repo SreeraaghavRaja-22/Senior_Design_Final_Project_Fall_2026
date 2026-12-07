@@ -1,0 +1,24 @@
+Dataset: 10 takes -> 80 windows of 3 s (48 live, 32 spoof), 5 features per window
+Folds: 8 (unseen person + unseen spoof take each)
+
+Held-out results (FAR = fakes accepted, FRR = real fingers rejected;
+'win' = single 3 s windows, 'Ns' = full checks with the Pi's rules).
+MLP rows: one line per random seed, then the mean.
+  model                            params  win FAR  win FRR    6s FAR    6s FRR    8s FAR    8s FRR
+  Logistic regression (baseline)        6    23.4%     0.0%    2/40      0/120     0/24      0/72  
+
+  MLP 8 ReLU seed 0                    57    31.2%     0.0%    5/40      0/120     0/24      0/72  
+  MLP 8 ReLU seed 1                    57    31.2%     0.0%    5/40      0/120     0/24      0/72  
+  MLP 8 ReLU seed 2                    57    31.2%     0.0%    4/40      0/120     0/24      0/72  
+  MLP 8 ReLU seed 3                    57    31.2%     0.0%    5/40      0/120     0/24      0/72  
+  MLP 8 ReLU seed 4                    57    31.2%     0.0%    5/40      0/120     0/24      0/72  
+  MLP 8 ReLU mean                      57    31.2%     0.0%     12.0%      0.0%      0.0%      0.0%
+
+  MLP 16-8 ReLU seed 0                241    29.7%     0.0%    5/40      0/120     0/24      0/72  
+  MLP 16-8 ReLU seed 1                241    29.7%     0.0%    4/40      0/120     0/24      0/72  
+  MLP 16-8 ReLU seed 2                241    29.7%     0.0%    5/40      0/120     0/24      0/72  
+  MLP 16-8 ReLU seed 3                241    29.7%     0.0%    5/40      0/120     0/24      0/72  
+  MLP 16-8 ReLU seed 4                241    29.7%     0.0%    4/40      0/120     0/24      0/72  
+  MLP 16-8 ReLU mean                  241    29.7%     0.0%     11.5%      0.0%      0.0%      0.0%
+
+Exported MLP 8 (seed 0, all data) -> mlp_test/liveness_mlp.json; numpy vs scikit-learn max difference 0.00e+00

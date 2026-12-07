@@ -1,0 +1,32 @@
+# PulsePrint as a service on the Pi: starts at boot and restarts if it stops
+# (for example when the ESP32 is unplugged and the program exits with NO DATA).
+#
+# Install (on the Pi):
+#   sudo cp ~/Senior_Design_Final_Project_Fall_2026/scripts/pulseprint.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now pulseprint
+#
+# Use:
+#   journalctl -u pulseprint -f        live output
+#   sudo systemctl stop pulseprint     stop it (needed before collect_ppg.py)
+#   sudo systemctl start pulseprint    start it again
+#   sudo systemctl disable pulseprint  stop it starting at boot
+#
+# Check length: 6 s. In held-out tests on the Nov 5 data, 8 s accepted 0/24
+# spoof checks, 6 s accepted 2/40 and 5 s accepted 4/48 (no live checks
+# rejected at any length). Change --check-seconds below, then
+# sudo systemctl daemon-reload && sudo systemctl restart pulseprint.
+
+[Unit]
+Description=PulsePrint liveness check
+After=sound.target
+
+[Service]
+User=faker
+WorkingDirectory=/home/faker/Senior_Design_Final_Project_Fall_2026/scripts
+ExecStart=/usr/bin/python3 -u pulseprint.py --check-seconds 6
+Restart=always
+RestartSec=5
+StandardInput=null
+
+[Install]
+WantedBy=multi-user.target

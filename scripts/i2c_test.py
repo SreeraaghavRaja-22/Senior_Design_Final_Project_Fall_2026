@@ -58,7 +58,7 @@ def oled_test(bus):
     for cmd in (0x21, 0, WIDTH - 1, 0x22, 0, HEIGHT // 8 - 1):
         bus.write_byte_data(OLED_ADDR, 0x00, cmd)
 
-    # Same bit layout as draw_pixel() in FP_Board1/main/main.c.
+    # Same bit layout as draw_pixel() in firmware/FP_Board1/main/main.c.
     buf = bytearray(WIDTH * HEIGHT // 8)
 
     def draw_pixel(x, y):

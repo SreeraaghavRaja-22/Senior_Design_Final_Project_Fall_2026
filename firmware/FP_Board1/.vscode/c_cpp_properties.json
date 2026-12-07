@@ -3,7 +3,7 @@
     {
       "name": "ESP-IDF",
       "compilerPath": "",
-      "compileCommands": "/Users/sreer/Fall_2026/FINAL_PROJECT/Senior_Design_Final_Project_Fall_2026/FP_Board1/build/compile_commands.json",
+      "compileCommands": "/Users/sreer/Fall_2026/FINAL_PROJECT/Senior_Design_Final_Project_Fall_2026/firmware/FP_Board1/build/compile_commands.json",
       "intelliSenseMode": "gcc-x86",
       "includePath": [
         "${workspaceFolder}/**"

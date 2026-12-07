@@ -44,7 +44,7 @@ class OLED:
         """Send a 128x64 PIL image (any mode; non-black pixels light up)."""
         px = image.convert("1").load()
         buf = bytearray(WIDTH * HEIGHT // 8)
-        # Same layout as draw_pixel() in FP_Board1/main/main.c:
+        # Same layout as draw_pixel() in firmware/FP_Board1/main/main.c:
         # one byte = 8 vertical pixels in a page (8 rows), LSB on top.
         for page in range(HEIGHT // 8):
             for x in range(WIDTH):

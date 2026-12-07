@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+Data_Training/venv/
+
+# KiCad: editor lock files and local backup history
+*.lck
+.history/
+*-backups/
+
+# LTspice: simulation outputs, regenerated on every run
+*.raw
+*.log
+*.db
+
+# Jupyter autosaves
+.ipynb_checkpoints/

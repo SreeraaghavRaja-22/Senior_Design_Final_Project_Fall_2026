@@ -1,0 +1,53 @@
+{
+  "features": [
+    "log_ac_std",
+    "band_fraction",
+    "acf_peak",
+    "spectral_peak",
+    "clipped_fraction"
+  ],
+  "mean": [
+    1.4784147911858496,
+    0.7528763409499555,
+    0.3297465353379442,
+    0.3684833149703307,
+    0.0
+  ],
+  "scale": [
+    0.7542127230040824,
+    0.20674201311135842,
+    0.1867170364042863,
+    0.10447493876161805,
+    1.0
+  ],
+  "coef": [
+    3.085300829325544,
+    0.205146780017142,
+    0.8027161291060959,
+    0.12303216500429996,
+    0.0
+  ],
+  "intercept": 0.2638680599882208,
+  "threshold": 0.5,
+  "max_hr_spread_bpm": 20.0,
+  "max_clipped_fraction": 0.01,
+  "check_seconds": 8.0,
+  "fs": 200,
+  "window_s": 3.0,
+  "band_hz": [
+    0.5,
+    5.0
+  ],
+  "trained_on": [
+    "live_elvin_s01",
+    "live_elvin_s02",
+    "live_elvin_s03",
+    "live_sree_s01",
+    "live_sree_s02",
+    "live_sree_s03",
+    "spoof_spoof_dark_s01",
+    "spoof_spoof_duct-tape_s01",
+    "spoof_spoof_duct-tape_s02",
+    "spoof_spoof_empty_s01"
+  ]
+}

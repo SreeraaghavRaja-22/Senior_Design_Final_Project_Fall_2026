@@ -66,10 +66,11 @@ def play(path, enabled):
 class OledView:
     """Keeps the OLED showing the live trace plus REC progress and finger state."""
 
-    def __init__(self, link, y_min, y_max, invert):
+    def __init__(self, link, y_min, y_max, invert, status_fn=None):
         self.link = link
         self.y_min, self.y_max, self.invert = y_min, y_max, invert
         self.progress = None   # (seconds done, seconds total) while recording
+        self.status_fn = status_fn   # optional: returns the top line (pulseprint.py uses this)
         self.oled = open_oled()
         self.running = self.oled is not None
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -90,6 +91,8 @@ class OledView:
     def _status(self):
         if not self.link.link_alive():
             return "NO SIGNAL"
+        if self.status_fn:
+            return self.status_fn()
         finger = "FINGER" if self.link.finger else "NO FINGER"
         if self.progress:
             done, total = self.progress

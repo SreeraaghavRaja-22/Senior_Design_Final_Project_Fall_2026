@@ -23,7 +23,7 @@
   "clangd.arguments": [
     "--background-index",
     "--query-driver=**",
-    "--compile-commands-dir=/Users/sreer/Fall_2026/FINAL_PROJECT/Senior_Design_Final_Project_Fall_2026/FP_Board1/build"
+    "--compile-commands-dir=/Users/sreer/Fall_2026/FINAL_PROJECT/Senior_Design_Final_Project_Fall_2026/firmware/FP_Board1/build"
   ],
   "idf.openOcdConfigs": [
     "board/esp32s3-builtin.cfg"
